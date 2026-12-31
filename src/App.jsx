@@ -3,6 +3,8 @@ import {
   Timer,
   ClipboardCheck,
   History,
+  BookOpen,
+  AlertTriangle,
   BarChart3,
   Sun,
   Moon,
@@ -24,6 +26,8 @@ import AuthGate from './components/AuthGate.jsx';
 import PracticeView from './components/PracticeView.jsx';
 import ReviewView from './components/ReviewView.jsx';
 import HistoryView from './components/HistoryView.jsx';
+import DictionaryView from './components/DictionaryView.jsx';
+import ErrorLogView from './components/ErrorLogView.jsx';
 import InsightsView from './components/InsightsView.jsx';
 import SolveOverlay from './components/SolveOverlay.jsx';
 import AnswerModal from './components/AnswerModal.jsx';
@@ -37,6 +41,8 @@ const NAV_ITEMS = [
   { id: 'practice', label: 'Practice', Icon: Timer },
   { id: 'review', label: 'Review', Icon: ClipboardCheck },
   { id: 'history', label: 'History', Icon: History },
+  { id: 'dictionary', label: 'Dictionary', Icon: BookOpen },
+  { id: 'errors', label: 'Error Log', Icon: AlertTriangle },
   { id: 'insights', label: 'Insights', Icon: BarChart3 }
 ];
 
@@ -551,6 +557,16 @@ export default function App() {
     });
   };
 
+  const handleDictionaryRetry = (entry) => {
+    setActiveTab('practice');
+    handleStart({
+      questionText: entry.questionText || '',
+      copyImageFromAttemptId: entry.imageFile ? entry.sourceAttemptId : null,
+      subject: entry.subject || 'Maths',
+      topic: entry.hasExplicitTopic ? entry.topic : ''
+    });
+  };
+
   const handleSaveSettings = async (draft) => {
     let notificationsEnabled = draft.notificationsEnabled;
     if (notificationsEnabled && 'Notification' in window && Notification.permission === 'default') {
@@ -795,6 +811,19 @@ export default function App() {
             subjects={settings.subjects}
             failureReasons={settings.failureReasons}
             onOpenDetail={setDetailAttemptId}
+          />
+        ) : activeTab === 'dictionary' ? (
+          <DictionaryView
+            attempts={attempts}
+            onRetry={handleDictionaryRetry}
+            onZoom={setLightboxSrc}
+            onOpenAttempt={setDetailAttemptId}
+          />
+        ) : activeTab === 'errors' ? (
+          <ErrorLogView
+            attempts={attempts}
+            onOpenDetail={setDetailAttemptId}
+            onRetry={handleDetailRetry}
           />
         ) : (
           <InsightsView stats={stats} />

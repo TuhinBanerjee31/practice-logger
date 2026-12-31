@@ -321,14 +321,10 @@ export const api = {
         .eq('user_id', user.id)
         .maybeSingle();
       if (source?.image_path) {
-        const ext = source.image_path.split('.').pop() || 'png';
-        const destPath = `${user.id}/${id}.${ext}`;
-        const { error: copyErr } = await supabase.storage
-          .from(SCREENSHOTS_BUCKET)
-          .copy(source.image_path, destPath);
-        if (!copyErr) {
-          imagePath = destPath;
-        }
+        // Reuse the existing private storage object so re-attempts stay linked
+        // as ONE unique question in the Dictionary and use zero duplicate storage.
+        // deleteAttempt() reference-counts image_path before deleting from storage.
+        imagePath = source.image_path;
       }
     }
 
