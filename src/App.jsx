@@ -489,9 +489,15 @@ export default function App() {
     try {
       await api.updateAttempt(id, payload);
       if (payload.status === 'right') playSuccessSound(settings.soundEnabled);
+      const label =
+        payload.status === 'pending_review'
+          ? 'Saved to Pending Answer'
+          : payload.status === 'missed'
+            ? 'Marked as reviewed'
+            : `Marked as ${STATUS_LABELS[payload.status]}`;
       addToast(
-        `Marked as ${STATUS_LABELS[payload.status]}`,
-        payload.status === 'right' ? 'success' : payload.status === 'partial' ? 'warning' : 'error'
+        label,
+        payload.status === 'right' ? 'success' : payload.status === 'partial' || payload.status === 'pending_review' ? 'warning' : 'info'
       );
       await refreshData();
     } catch (err) {
@@ -619,7 +625,7 @@ export default function App() {
     [detailAttemptId, attempts]
   );
 
-  const pendingCount = stats?.pendingReview ?? 0;
+  const pendingCount = stats?.needsReview ?? stats?.pendingReview ?? 0;
 
   if (!isCloudMode) {
     return (
@@ -778,6 +784,7 @@ export default function App() {
             attempts={attempts}
             defaultReasons={settings.failureReasons}
             onGrade={handleGrade}
+            onDelete={handleDetailDelete}
             onZoom={setLightboxSrc}
             onOpenDetail={setDetailAttemptId}
           />

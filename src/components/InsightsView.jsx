@@ -48,7 +48,8 @@ export default function InsightsView({ stats }) {
             {stats.accuracy === null ? '—' : `${stats.accuracy}%`}
           </div>
           <div className="kpi-sub">
-            {stats.right} right · {stats.wrong} wrong · {stats.partial} partial
+            {stats.right} right
+            {stats.lateRight > 0 ? ` (${stats.lateRight} late, 0 credit)` : ''} · {stats.wrong} wrong · {stats.missed} missed
           </div>
         </div>
 

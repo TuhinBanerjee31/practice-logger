@@ -113,7 +113,9 @@ export default function PracticeView({
               <ClipboardCheck size={15} />
             </span>
           </div>
-          <span className="mini-stat-value accent-text">{stats?.pendingReview ?? 0}</span>
+          <span className="mini-stat-value accent-text">
+            {stats?.needsReview ?? stats?.pendingReview ?? 0}
+          </span>
         </button>
       </div>
 

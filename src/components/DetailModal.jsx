@@ -109,6 +109,14 @@ export default function DetailModal({
           )}
           {attempt.questionText && <div className="detail-question-text">{attempt.questionText}</div>}
 
+          {(attempt.outcome === 'timed_out' || attempt.outcome === 'skipped') && (
+            <div className="late-penalty-banner">
+              <span>
+                {attempt.outcome === 'skipped' ? 'Originally skipped' : 'Originally timed out'} — still counts as 0% toward accuracy even if marked Right or Partial.
+              </span>
+            </div>
+          )}
+
           <div className="detail-meta-grid">
             <div className="detail-meta-item">
               <div className="label">Time Spent</div>

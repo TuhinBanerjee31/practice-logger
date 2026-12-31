@@ -7,16 +7,31 @@ function toLocalDateKey(isoString) {
   return `${y}-${m}-${day}`;
 }
 
+export function wasLateOrMissed(attempt) {
+  if (!attempt) return false;
+  return (
+    attempt.status === 'missed' ||
+    attempt.outcome === 'timed_out' ||
+    attempt.outcome === 'skipped'
+  );
+}
+
 export function computeStats(attempts) {
   const active = attempts.filter((a) => a.status !== 'cancelled');
   const todayKey = toLocalDateKey(new Date().toISOString());
 
   let todayCount = 0;
   let pendingReview = 0;
+  let unreviewedMissed = 0;
+  let unfinished = 0;
   let right = 0;
+  let lateRight = 0;
   let wrong = 0;
   let partial = 0;
+  let latePartial = 0;
   let missed = 0;
+  let accuracyPoints = 0;
+  let accuracyTotal = 0;
   let totalTimeSeconds = 0;
   let timedCount = 0;
 
@@ -47,20 +62,40 @@ export function computeStats(attempts) {
     const dayEntry = dailyMap.get(dayKey);
     if (dayEntry) dayEntry.total++;
 
-    if (a.status === 'pending_review') {
+    const isLate = a.outcome === 'timed_out' || a.outcome === 'skipped';
+
+    if (a.status === 'in_progress') {
+      unfinished++;
+    } else if (a.status === 'pending_review') {
       pendingReview++;
       if (dayEntry) dayEntry.pending++;
     } else if (a.status === 'right') {
       right++;
+      accuracyTotal++;
+      if (isLate) {
+        // Answered after time ran out / missed — still hurts accuracy (0 credit)
+        lateRight++;
+      } else {
+        accuracyPoints += 1;
+      }
       if (dayEntry) dayEntry.right++;
-    } else if (a.status === 'wrong') {
-      wrong++;
-      if (dayEntry) dayEntry.wrong++;
     } else if (a.status === 'partial') {
       partial++;
+      accuracyTotal++;
+      if (isLate) {
+        latePartial++;
+      } else {
+        accuracyPoints += 0.5;
+      }
       if (dayEntry) dayEntry.partial++;
+    } else if (a.status === 'wrong') {
+      wrong++;
+      accuracyTotal++;
+      if (dayEntry) dayEntry.wrong++;
     } else if (a.status === 'missed') {
       missed++;
+      accuracyTotal++;
+      if (!a.reviewedAt) unreviewedMissed++;
       if (dayEntry) dayEntry.missed++;
     }
 
@@ -82,21 +117,37 @@ export function computeStats(attempts) {
         subject: subj,
         total: 0,
         right: 0,
+        lateRight: 0,
         wrong: 0,
         partial: 0,
         missed: 0,
         pendingReview: 0,
+        accuracyPoints: 0,
+        accuracyTotal: 0,
         totalTime: 0,
         timedCount: 0
       });
     }
     const sb = subjectMap.get(subj);
     sb.total++;
-    if (a.status === 'right') sb.right++;
-    else if (a.status === 'wrong') sb.wrong++;
-    else if (a.status === 'partial') sb.partial++;
-    else if (a.status === 'missed') sb.missed++;
-    else if (a.status === 'pending_review') sb.pendingReview++;
+    if (a.status === 'right') {
+      sb.right++;
+      sb.accuracyTotal++;
+      if (isLate) sb.lateRight++;
+      else sb.accuracyPoints += 1;
+    } else if (a.status === 'partial') {
+      sb.partial++;
+      sb.accuracyTotal++;
+      if (!isLate) sb.accuracyPoints += 0.5;
+    } else if (a.status === 'wrong') {
+      sb.wrong++;
+      sb.accuracyTotal++;
+    } else if (a.status === 'missed') {
+      sb.missed++;
+      sb.accuracyTotal++;
+    } else if (a.status === 'pending_review') {
+      sb.pendingReview++;
+    }
     if (typeof a.timeSpentSeconds === 'number' && a.timeSpentSeconds >= 0 && a.status !== 'in_progress') {
       sb.totalTime += a.timeSpentSeconds;
       sb.timedCount++;
@@ -114,8 +165,7 @@ export function computeStats(attempts) {
     cursor.setDate(cursor.getDate() - 1);
   }
 
-  const gradedTotal = right + wrong + partial;
-  const accuracy = gradedTotal > 0 ? Math.round(((right + partial * 0.5) / gradedTotal) * 100) : null;
+  const accuracy = accuracyTotal > 0 ? Math.round((accuracyPoints / accuracyTotal) * 100) : null;
   const avgTimeSeconds = timedCount > 0 ? Math.round(totalTimeSeconds / timedCount) : null;
 
   const reasons = Array.from(reasonCounts.entries())
@@ -123,31 +173,35 @@ export function computeStats(attempts) {
     .sort((a, b) => b.count - a.count);
 
   const subjects = Array.from(subjectMap.values())
-    .map((sb) => {
-      const graded = sb.right + sb.wrong + sb.partial;
-      return {
-        subject: sb.subject,
-        total: sb.total,
-        right: sb.right,
-        wrong: sb.wrong,
-        partial: sb.partial,
-        missed: sb.missed,
-        pendingReview: sb.pendingReview,
-        accuracy: graded > 0 ? Math.round(((sb.right + sb.partial * 0.5) / graded) * 100) : null,
-        avgTimeSeconds: sb.timedCount > 0 ? Math.round(sb.totalTime / sb.timedCount) : null
-      };
-    })
+    .map((sb) => ({
+      subject: sb.subject,
+      total: sb.total,
+      right: sb.right,
+      lateRight: sb.lateRight,
+      wrong: sb.wrong,
+      partial: sb.partial,
+      missed: sb.missed,
+      pendingReview: sb.pendingReview,
+      accuracy: sb.accuracyTotal > 0 ? Math.round((sb.accuracyPoints / sb.accuracyTotal) * 100) : null,
+      avgTimeSeconds: sb.timedCount > 0 ? Math.round(sb.totalTime / sb.timedCount) : null
+    }))
     .sort((a, b) => b.total - a.total);
 
   return {
     total: active.length,
     todayCount,
     pendingReview,
+    unreviewedMissed,
+    unfinished,
+    needsReview: pendingReview + unreviewedMissed + unfinished,
     right,
+    lateRight,
     wrong,
     partial,
+    latePartial,
     missed,
     accuracy,
+    accuracyTotal,
     avgTimeSeconds,
     streak,
     reasons,

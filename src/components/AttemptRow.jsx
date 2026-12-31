@@ -65,7 +65,13 @@ export default function AttemptRow({ attempt, onClick }) {
       </div>
 
       <div className="attempt-right">
-        <span className={`badge badge-${attempt.status}`}>{statusLabel}</span>
+        <span className={`badge badge-${attempt.status}`}>
+          {attempt.status === 'right' && (attempt.outcome === 'timed_out' || attempt.outcome === 'skipped')
+            ? 'Right (Late)'
+            : attempt.status === 'partial' && (attempt.outcome === 'timed_out' || attempt.outcome === 'skipped')
+              ? 'Partial (Late)'
+              : statusLabel}
+        </span>
         <span className="attempt-duration">
           <Clock size={12} />
           {formatCompactDuration(attempt.timeSpentSeconds)}
