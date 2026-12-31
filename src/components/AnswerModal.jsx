@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Send, HelpCircle } from 'lucide-react';
 import { playTickSound } from '../lib/audio.js';
 
+const OPTIONS = ['A', 'B', 'C', 'D'];
+
 export default function AnswerModal({
   attempt,
   triggeredEarly,
@@ -13,21 +15,15 @@ export default function AnswerModal({
   const windowSec = attempt.answerWindowSeconds || 15;
   const durationMs = windowSec * 1000;
   const [remainingMs, setRemainingMs] = useState(durationMs);
-  const [answer, setAnswer] = useState('');
-  const answerRef = useRef('');
+  const [selectedOption, setSelectedOption] = useState('');
+  const selectedRef = useRef('');
   const endAtRef = useRef(Date.now() + durationMs);
   const lastTickRef = useRef(-1);
   const expiredRef = useRef(false);
-  const inputRef = useRef(null);
 
   useEffect(() => {
-    answerRef.current = answer;
-  }, [answer]);
-
-  useEffect(() => {
-    const focusTimer = setTimeout(() => inputRef.current?.focus(), 40);
-    return () => clearTimeout(focusTimer);
-  }, []);
+    selectedRef.current = selectedOption;
+  }, [selectedOption]);
 
   useEffect(() => {
     const id = setInterval(() => {
@@ -46,9 +42,9 @@ export default function AnswerModal({
       if (rem <= 0) {
         expiredRef.current = true;
         clearInterval(id);
-        const typed = answerRef.current.trim();
-        if (typed) {
-          onSubmit(typed, true);
+        const picked = selectedRef.current;
+        if (picked) {
+          onSubmit(picked, true);
         } else {
           onExpired();
         }
@@ -57,20 +53,38 @@ export default function AnswerModal({
     return () => clearInterval(id);
   }, [soundEnabled, onExpired, onSubmit]);
 
+  const handleConfirm = (optionToSubmit = selectedRef.current) => {
+    if (!optionToSubmit || expiredRef.current) return;
+    expiredRef.current = true;
+    onSubmit(optionToSubmit, false);
+  };
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if (expiredRef.current) return;
+      const key = e.key.toUpperCase();
+      if (OPTIONS.includes(key)) {
+        e.preventDefault();
+        setSelectedOption(key);
+        return;
+      }
+      if (e.key >= '1' && e.key <= '4') {
+        e.preventDefault();
+        setSelectedOption(OPTIONS[Number(e.key) - 1]);
+        return;
+      }
+      if (e.key === 'Enter' && selectedRef.current) {
+        e.preventDefault();
+        handleConfirm(selectedRef.current);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
   const secLeft = Math.ceil(remainingMs / 1000);
   const pct = durationMs > 0 ? (remainingMs / durationMs) * 100 : 0;
   const urgent = secLeft <= 4;
-
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    const trimmed = answer.trim();
-    if (!trimmed) {
-      inputRef.current?.focus();
-      return;
-    }
-    expiredRef.current = true;
-    onSubmit(trimmed, false);
-  };
 
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="answerModalTitle">
@@ -88,50 +102,63 @@ export default function AnswerModal({
               {triggeredEarly ? 'Ready to answer' : "Time's up!"}
             </span>
             <h2 id="answerModalTitle">
-              {triggeredEarly ? 'Enter your answer' : 'Put your answer now!'}
+              {triggeredEarly ? 'Pick your option' : 'Pick your option now!'}
             </h2>
           </div>
           <div className={`answer-seconds-pill ${urgent ? 'urgent' : ''}`}>{secLeft}s</div>
         </div>
 
         <p className="modal-desc">
-          Submit before time runs out — anything you've typed is auto-submitted at 0s (if left blank, it opens the reflection prompt).
+          Press <kbd>A</kbd>–<kbd>D</kbd> (or <kbd>1</kbd>–<kbd>4</kbd>). Press <kbd>Enter</kbd> to submit — your selected option auto-submits at 0s (blank opens the reflection prompt).
         </p>
 
         {attempt.questionText && (
           <div className="answer-question-snippet">{attempt.questionText.slice(0, 180)}</div>
         )}
 
-        <form onSubmit={handleSubmit}>
-          <input
-            ref={inputRef}
-            type="text"
-            className="answer-input"
-            value={answer}
-            onChange={(e) => setAnswer(e.target.value)}
-            placeholder="Type your final answer (e.g. 42, Option B, O(n log n))…"
-            autoComplete="off"
-          />
+        <div className="mcq-grid" role="radiogroup" aria-label="Answer options">
+          {OPTIONS.map((opt, idx) => {
+            const active = selectedOption === opt;
+            return (
+              <button
+                key={opt}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                className={`mcq-option-btn ${active ? 'selected' : ''}`}
+                onClick={() => setSelectedOption(opt)}
+                onDoubleClick={() => handleConfirm(opt)}
+              >
+                <span className="mcq-letter">{opt}</span>
+                <span className="mcq-key-hint">Key {opt} / {idx + 1}</span>
+              </button>
+            );
+          })}
+        </div>
 
-          <div className="modal-actions">
-            <button
-              type="button"
-              className="btn btn-danger-ghost"
-              onClick={() => {
-                expiredRef.current = true;
-                onCantSolve();
-              }}
-            >
-              <HelpCircle size={15} />
-              <span>Couldn't solve</span>
-            </button>
-            <button type="submit" className="btn btn-primary btn-lg">
-              <Send size={15} />
-              <span>Submit Answer</span>
-              <span className="btn-kbd">↵</span>
-            </button>
-          </div>
-        </form>
+        <div className="modal-actions">
+          <button
+            type="button"
+            className="btn btn-danger-ghost"
+            onClick={() => {
+              expiredRef.current = true;
+              onCantSolve();
+            }}
+          >
+            <HelpCircle size={15} />
+            <span>Couldn't solve</span>
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary btn-lg"
+            disabled={!selectedOption}
+            onClick={() => handleConfirm(selectedOption)}
+          >
+            <Send size={15} />
+            <span>{selectedOption ? `Submit Option ${selectedOption}` : 'Select A–D'}</span>
+            {selectedOption && <span className="btn-kbd">↵</span>}
+          </button>
+        </div>
       </div>
     </div>
   );

@@ -414,8 +414,8 @@ export default function App() {
         await refreshData();
         addToast(
           autoSubmitted
-            ? "Time's up — your typed answer was auto-submitted!"
-            : 'Answer saved to Review Queue!',
+            ? `Time's up — Option ${userAnswer} was auto-submitted!`
+            : `Option ${userAnswer} saved to Review Queue!`,
           autoSubmitted ? 'warning' : 'success',
           'Grade now',
           () => setActiveTab('review'),

@@ -135,16 +135,21 @@ export default function WhyModal({
         </div>
 
         <div className="field-group">
-          <label htmlFor="whyCorrectAnswerInput">
-            Correct answer or key takeaway <span className="muted">(optional — can add later)</span>
+          <label>
+            Correct option <span className="muted">(optional — can add later)</span>
           </label>
-          <input
-            id="whyCorrectAnswerInput"
-            type="text"
-            value={correctAnswer}
-            onChange={(e) => setCorrectAnswer(e.target.value)}
-            placeholder="e.g. Option C, or formula to remember"
-          />
+          <div className="mcq-inline-row">
+            {['A', 'B', 'C', 'D'].map((opt) => (
+              <button
+                key={opt}
+                type="button"
+                className={`mcq-mini-btn ${correctAnswer.trim().toUpperCase() === opt ? 'selected' : ''}`}
+                onClick={() => setCorrectAnswer(correctAnswer.trim().toUpperCase() === opt ? '' : opt)}
+              >
+                {opt}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="modal-actions">

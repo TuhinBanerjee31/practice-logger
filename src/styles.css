@@ -1854,6 +1854,116 @@ html[data-theme="light"] .ambient-glow {
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
+/* MCQ Option Buttons (Answer Window & Review) */
+.mcq-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.mcq-option-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-radius: 14px;
+  border: 2px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  transition: all 0.14s ease;
+}
+
+.mcq-option-btn:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  transform: translateY(-1px);
+}
+
+.mcq-option-btn.selected {
+  border-color: var(--accent);
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  color: #fff;
+  box-shadow: 0 8px 22px rgba(99, 102, 241, 0.35);
+}
+
+.mcq-letter {
+  font-size: 24px;
+  font-weight: 800;
+  font-family: var(--font-mono);
+  line-height: 1;
+}
+
+.mcq-key-hint {
+  font-size: 11.5px;
+  font-weight: 600;
+  opacity: 0.65;
+}
+
+.mcq-inline-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.mcq-mini-btn {
+  border: 1.5px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 15px;
+  font-weight: 700;
+  padding: 9px 0;
+  border-radius: 10px;
+  transition: all 0.13s ease;
+}
+
+.mcq-mini-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.mcq-mini-btn.selected {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.mcq-mini-btn.match,
+.mcq-mini-btn.correct-choice {
+  background: var(--emerald);
+  border-color: var(--emerald);
+  color: #fff;
+}
+
+.mcq-mini-btn.user-wrong {
+  background: var(--rose-soft);
+  border-color: var(--rose);
+  color: var(--rose);
+}
+
+.match-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.match-ok {
+  background: var(--emerald-soft);
+  color: var(--emerald);
+  border: 1px solid rgba(16, 185, 129, 0.3);
+}
+
+.match-wrong {
+  background: var(--rose-soft);
+  color: var(--rose);
+  border: 1px solid rgba(244, 63, 94, 0.3);
+}
+
 /* Why Modal */
 .modal-why {
   border-color: rgba(244, 63, 94, 0.4);

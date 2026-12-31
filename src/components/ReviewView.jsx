@@ -1,19 +1,33 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Minus, X, MoreHorizontal, Sparkles, Clock, Trash2 } from 'lucide-react';
+import { Check, Minus, X, MoreHorizontal, Sparkles, Clock, Trash2, CheckCircle2, XCircle } from 'lucide-react';
 import { formatCompactDuration, formatRelativeTime, getAttemptImageUrl } from '../lib/format.js';
+
+const OPTIONS = ['A', 'B', 'C', 'D'];
+
+function normalizeOption(val) {
+  const clean = String(val || '').trim().toUpperCase();
+  return OPTIONS.includes(clean) ? clean : '';
+}
 
 function ReviewCard({ attempt, defaultReasons, onGrade, onDelete, onZoom, onOpenDetail }) {
   const isMissed = attempt.status === 'missed';
   const isUnfinished = attempt.status === 'in_progress';
   const isLate = attempt.outcome === 'timed_out' || attempt.outcome === 'skipped';
 
+  const normalizedUserAns = normalizeOption(attempt.userAnswer);
+
   const [userAnswer, setUserAnswer] = useState(attempt.userAnswer || '');
-  const [correctAnswer, setCorrectAnswer] = useState(attempt.correctAnswer || '');
+  const [correctAnswer, setCorrectAnswer] = useState(normalizeOption(attempt.correctAnswer) || attempt.correctAnswer || '');
   const [reviewNote, setReviewNote] = useState(attempt.reviewNote || '');
   const [selectedReasons, setSelectedReasons] = useState(
     () => new Set(Array.isArray(attempt.failureReasons) ? attempt.failureReasons : [])
   );
   const [saving, setSaving] = useState(false);
+
+  const normalizedCorrectAns = normalizeOption(correctAnswer);
+  const isPendingMcq = !isMissed && !isUnfinished && Boolean(normalizedUserAns);
+  const isMatch = isPendingMcq && Boolean(normalizedCorrectAns) && normalizedCorrectAns === normalizedUserAns;
+  const isMismatch = isPendingMcq && Boolean(normalizedCorrectAns) && normalizedCorrectAns !== normalizedUserAns;
 
   const toggleReason = (r) => {
     setSelectedReasons((prev) => {
@@ -29,7 +43,7 @@ function ReviewCard({ attempt, defaultReasons, onGrade, onDelete, onZoom, onOpen
     try {
       const payload = {
         status,
-        correctAnswer: correctAnswer.trim(),
+        correctAnswer: String(extra.correctAnswer ?? correctAnswer).trim(),
         reviewNote: reviewNote.trim(),
         reviewedAt: new Date().toISOString(),
         ...extra
@@ -45,6 +59,14 @@ function ReviewCard({ attempt, defaultReasons, onGrade, onDelete, onZoom, onOpen
       await onGrade(attempt.id, payload);
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handlePickCorrectOption = async (opt) => {
+    setCorrectAnswer(opt);
+    // For on-time pending MCQ answers, auto-mark Right immediately when it matches!
+    if (isPendingMcq && opt === normalizedUserAns && !saving) {
+      await handleGrade('right', { correctAnswer: opt });
     }
   };
 
@@ -96,33 +118,77 @@ function ReviewCard({ attempt, defaultReasons, onGrade, onDelete, onZoom, onOpen
         {isMissed || isUnfinished ? (
           <div className="field-group" style={{ marginBottom: 0 }}>
             <label>
-              {isUnfinished ? 'Your answer (if you solved it)' : 'After-review answer (optional)'}
+              {isUnfinished ? 'Your option (if you solved it)' : 'After-review option (optional)'}
             </label>
-            <input
-              type="text"
-              value={userAnswer}
-              onChange={(e) => setUserAnswer(e.target.value)}
-              placeholder="Enter your answer…"
-            />
+            <div className="mcq-inline-row">
+              {OPTIONS.map((opt) => (
+                <button
+                  key={opt}
+                  type="button"
+                  className={`mcq-mini-btn ${normalizeOption(userAnswer) === opt ? 'selected' : ''}`}
+                  onClick={() => setUserAnswer(opt)}
+                >
+                  {opt}
+                </button>
+              ))}
+            </div>
           </div>
         ) : (
           <div className="your-answer-box">
-            <div className="your-answer-label">Your Answer</div>
-            <div className="your-answer-value">{attempt.userAnswer || '—'}</div>
+            <div className="your-answer-label">Your Selected Option</div>
+            <div className="your-answer-value">
+              {normalizedUserAns ? `Option ${normalizedUserAns}` : attempt.userAnswer || '—'}
+            </div>
           </div>
         )}
 
         <div className="field-group" style={{ marginBottom: 0 }}>
           <label>
-            Correct answer <span className="muted">(optional)</span>
+            Correct option{' '}
+            <span className="muted">
+              {isPendingMcq ? '(matching your option auto-marks Right)' : '(optional)'}
+            </span>
           </label>
-          <input
-            type="text"
-            value={correctAnswer}
-            onChange={(e) => setCorrectAnswer(e.target.value)}
-            placeholder="Enter official answer…"
-          />
+          <div className="mcq-inline-row">
+            {OPTIONS.map((opt) => {
+              const selected = normalizedCorrectAns === opt;
+              const isUserPick = isPendingMcq && opt === normalizedUserAns;
+              let cls = 'mcq-mini-btn';
+              if (selected && isMatch) cls += ' match';
+              else if (selected && isMismatch) cls += ' correct-choice';
+              else if (selected) cls += ' selected';
+              else if (isUserPick && isMismatch) cls += ' user-wrong';
+              return (
+                <button
+                  key={opt}
+                  type="button"
+                  disabled={saving}
+                  className={cls}
+                  onClick={() => handlePickCorrectOption(opt)}
+                >
+                  {opt}
+                </button>
+              );
+            })}
+          </div>
         </div>
+
+        {isMatch && (
+          <div className="match-banner match-ok">
+            <CheckCircle2 size={15} />
+            <span>Matched! Option {normalizedUserAns} — marking Right…</span>
+          </div>
+        )}
+
+        {isMismatch && (
+          <div className="match-banner match-wrong">
+            <XCircle size={15} />
+            <span>
+              Didn't match — you picked <strong>{normalizedUserAns}</strong>, correct is{' '}
+              <strong>{normalizedCorrectAns}</strong>. Tag why below &amp; mark Wrong.
+            </span>
+          </div>
+        )}
 
         <div className="field-group" style={{ marginBottom: 0 }}>
           <label>
@@ -244,7 +310,7 @@ function ReviewCard({ attempt, defaultReasons, onGrade, onDelete, onZoom, onOpen
               disabled={saving}
               onClick={() => handleGrade('wrong')}
             >
-              <X size={16} /> Wrong
+              <X size={16} /> {isMismatch ? 'Save Wrong' : 'Wrong'}
             </button>
           </div>
         )}
@@ -264,7 +330,7 @@ function ReviewCard({ attempt, defaultReasons, onGrade, onDelete, onZoom, onOpen
 }
 
 export default function ReviewView({ attempts, defaultReasons, onGrade, onDelete, onZoom, onOpenDetail }) {
-  const [filter, setFilter] = useState('all'); // 'all' | 'pending' | 'missed' | 'unfinished'
+  const [filter, setFilter] = useState('all');
 
   const pendingList = useMemo(
     () => attempts.filter((a) => a.status === 'pending_review'),
@@ -294,7 +360,7 @@ export default function ReviewView({ attempts, defaultReasons, onGrade, onDelete
         <div>
           <h1>Review Queue</h1>
           <p className="subtitle">
-            Grade answered questions and review missed or timed-out attempts.
+            Pick the correct option (A–D) — if it matches your selected option, it's automatically marked Right.
           </p>
         </div>
         <span className="pill-counter">{totalCount} to review</span>
