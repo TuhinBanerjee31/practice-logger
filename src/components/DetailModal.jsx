@@ -1,0 +1,249 @@
+import React, { useEffect, useState } from 'react';
+import { X, RotateCcw, Trash2 } from 'lucide-react';
+import { STATUS_LABELS, formatCompactDuration, formatRelativeTime, getAttemptImageUrl } from '../lib/format.js';
+
+export default function DetailModal({
+  attempt,
+  subjects,
+  defaultReasons,
+  onSave,
+  onDelete,
+  onRetry,
+  onZoom,
+  onClose
+}) {
+  const [subject, setSubject] = useState(attempt.subject || 'General');
+  const [topic, setTopic] = useState(attempt.topic || '');
+  const [status, setStatus] = useState(attempt.status || 'pending_review');
+  const [userAnswer, setUserAnswer] = useState(attempt.userAnswer || '');
+  const [correctAnswer, setCorrectAnswer] = useState(attempt.correctAnswer || '');
+  const [failureNote, setFailureNote] = useState(attempt.failureNote || '');
+  const [reviewNote, setReviewNote] = useState(attempt.reviewNote || '');
+  const [selectedReasons, setSelectedReasons] = useState(
+    () => new Set(Array.isArray(attempt.failureReasons) ? attempt.failureReasons : [])
+  );
+  const [saving, setSaving] = useState(false);
+
+  const allReasons = Array.from(new Set([...defaultReasons, ...selectedReasons]));
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const toggleReason = (r) => {
+    setSelectedReasons((prev) => {
+      const next = new Set(prev);
+      if (next.has(r)) next.delete(r);
+      else next.add(r);
+      return next;
+    });
+  };
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      await onSave(attempt.id, {
+        subject: subject.trim() || 'General',
+        topic: topic.trim(),
+        status,
+        userAnswer: userAnswer.trim(),
+        correctAnswer: correctAnswer.trim(),
+        failureReasons: Array.from(selectedReasons),
+        failureNote: failureNote.trim(),
+        reviewNote: reviewNote.trim(),
+        reviewedAt: ['right', 'wrong', 'partial'].includes(status)
+          ? attempt.reviewedAt || new Date().toISOString()
+          : attempt.reviewedAt
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const imgUrl = getAttemptImageUrl(attempt);
+
+  return (
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="detailModalTitle"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="modal-card modal-detail">
+        <div className="modal-header-row">
+          <div>
+            <div className="detail-badges">
+              <span className={`badge badge-${attempt.status}`}>
+                {STATUS_LABELS[attempt.status] || attempt.status}
+              </span>
+              <span className="badge badge-neutral">{attempt.subject || 'General'}</span>
+              {attempt.topic && <span className="badge badge-neutral">{attempt.topic}</span>}
+              <span className="attempt-time" style={{ alignSelf: 'center' }}>
+                {formatRelativeTime(attempt.createdAt)}
+              </span>
+            </div>
+            <h2 id="detailModalTitle">Attempt Details</h2>
+          </div>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
+            <X size={16} />
+          </button>
+        </div>
+
+        <div className="detail-body">
+          {imgUrl && (
+            <img
+              className="detail-image"
+              src={imgUrl}
+              alt="Question screenshot"
+              onClick={() => onZoom(imgUrl)}
+            />
+          )}
+          {attempt.questionText && <div className="detail-question-text">{attempt.questionText}</div>}
+
+          <div className="detail-meta-grid">
+            <div className="detail-meta-item">
+              <div className="label">Time Spent</div>
+              <div className="value">
+                {formatCompactDuration(attempt.timeSpentSeconds)} /{' '}
+                {formatCompactDuration(attempt.solveDurationSeconds)}
+              </div>
+            </div>
+            <div className="detail-meta-item">
+              <div className="label">Outcome</div>
+              <div className="value" style={{ textTransform: 'capitalize' }}>
+                {String(attempt.outcome || '').replace('_', ' ')}
+              </div>
+            </div>
+            <div className="detail-meta-item">
+              <div className="label">Answer Window</div>
+              <div className="value">{attempt.answerWindowSeconds || 15}s</div>
+            </div>
+          </div>
+
+          <div className="settings-grid-2">
+            <div className="field-group">
+              <label>Subject</label>
+              <input
+                type="text"
+                list="detail-subject-options"
+                value={subject}
+                onChange={(e) => setSubject(e.target.value)}
+              />
+              <datalist id="detail-subject-options">
+                {subjects.map((s) => (
+                  <option key={s} value={s} />
+                ))}
+              </datalist>
+            </div>
+            <div className="field-group">
+              <label>Topic</label>
+              <input type="text" value={topic} onChange={(e) => setTopic(e.target.value)} />
+            </div>
+          </div>
+
+          <div className="settings-grid-2">
+            <div className="field-group">
+              <label>Status</label>
+              <select value={status} onChange={(e) => setStatus(e.target.value)}>
+                <option value="pending_review">Pending Review</option>
+                <option value="right">Right</option>
+                <option value="partial">Partial</option>
+                <option value="wrong">Wrong</option>
+                <option value="missed">Missed</option>
+              </select>
+            </div>
+            <div className="field-group">
+              <label>Your Answer</label>
+              <input
+                type="text"
+                value={userAnswer}
+                onChange={(e) => setUserAnswer(e.target.value)}
+                placeholder="—"
+              />
+            </div>
+          </div>
+
+          <div className="field-group">
+            <label>Correct Answer / Key Takeaway</label>
+            <input
+              type="text"
+              value={correctAnswer}
+              onChange={(e) => setCorrectAnswer(e.target.value)}
+              placeholder="Add the correct answer…"
+            />
+          </div>
+
+          <div className="field-group">
+            <label>Why missed / wrong</label>
+            <div className="reason-chips" style={{ marginBottom: 0 }}>
+              {allReasons.map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  className={`reason-chip reason-chip-sm ${selectedReasons.has(r) ? 'selected' : ''}`}
+                  onClick={() => toggleReason(r)}
+                >
+                  {r}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="field-group">
+            <label>Reflection / Mistake Note</label>
+            <textarea
+              rows={2}
+              value={failureNote}
+              onChange={(e) => setFailureNote(e.target.value)}
+              placeholder="Why did you miss it?"
+            />
+          </div>
+
+          <div className="field-group">
+            <label>Review Note</label>
+            <textarea
+              rows={2}
+              value={reviewNote}
+              onChange={(e) => setReviewNote(e.target.value)}
+              placeholder="Extra notes after checking solution…"
+            />
+          </div>
+
+          <div className="modal-actions" style={{ justifyContent: 'space-between' }}>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button
+                type="button"
+                className="btn btn-danger-ghost btn-sm"
+                onClick={() => onDelete(attempt.id)}
+              >
+                <Trash2 size={14} /> Delete
+              </button>
+              <button
+                type="button"
+                className="btn btn-surface btn-sm"
+                onClick={() => onRetry(attempt)}
+              >
+                <RotateCcw size={14} /> Re-attempt
+              </button>
+            </div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button type="button" className="btn btn-ghost" onClick={onClose}>
+                Close
+              </button>
+              <button type="button" className="btn btn-primary" disabled={saving} onClick={handleSave}>
+                {saving ? 'Saving…' : 'Save Changes'}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
