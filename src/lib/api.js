@@ -7,7 +7,8 @@ export const DEFAULT_SETTINGS = {
   soundEnabled: true,
   notificationsEnabled: false,
   theme: 'dark',
-  subjects: ['Maths', 'Physics', 'Chemistry', 'DSA', 'General'],
+  subjects: ['Maths', 'LR/Quant', 'English', 'Computer', 'DSA'],
+  topicsBySubject: {},
   failureReasons: [
     'Time ran out',
     'Concept gap',
@@ -19,6 +20,8 @@ export const DEFAULT_SETTINGS = {
     'Too hard'
   ]
 };
+
+const LEGACY_DEFAULT_SUBJECTS = ['Maths', 'Physics', 'Chemistry', 'DSA', 'General'];
 
 const EXT_BY_MIME = {
   'image/png': 'png',
@@ -55,6 +58,51 @@ function clampInt(value, min, max, fallback) {
   return Math.max(min, Math.min(max, Math.round(num)));
 }
 
+function normalizeTopicsBySubject(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const out = {};
+  for (const [subj, topics] of Object.entries(value)) {
+    const cleanSubj = String(subj || '').trim().slice(0, 48);
+    if (!cleanSubj || !Array.isArray(topics)) continue;
+    const seen = new Set();
+    const list = [];
+    for (const t of topics) {
+      if (typeof t !== 'string') continue;
+      const cleanTopic = t.trim().slice(0, 80);
+      if (!cleanTopic) continue;
+      const key = cleanTopic.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      list.push(cleanTopic);
+    }
+    if (list.length > 0) out[cleanSubj] = list;
+  }
+  return out;
+}
+
+function addTopicToMap(map, subject, topic) {
+  const cleanSubj = String(subject || '').trim().slice(0, 48);
+  const cleanTopic = String(topic || '').trim().slice(0, 80);
+  if (!cleanSubj || !cleanTopic) return { map, changed: false };
+  const next = { ...normalizeTopicsBySubject(map) };
+  const existingKey = Object.keys(next).find((k) => k.toLowerCase() === cleanSubj.toLowerCase()) || cleanSubj;
+  const currentList = next[existingKey] ? [...next[existingKey]] : [];
+  if (currentList.some((t) => t.toLowerCase() === cleanTopic.toLowerCase())) {
+    return { map: next, changed: false };
+  }
+  currentList.push(cleanTopic);
+  next[existingKey] = currentList;
+  return { map: next, changed: true };
+}
+
+function isExactLegacyDefaultSubjects(subjects) {
+  return (
+    Array.isArray(subjects) &&
+    subjects.length === LEGACY_DEFAULT_SUBJECTS.length &&
+    subjects.every((s, idx) => s === LEGACY_DEFAULT_SUBJECTS[idx])
+  );
+}
+
 function normalizeSettings(input) {
   const s = input && typeof input === 'object' ? input : {};
   return {
@@ -64,6 +112,7 @@ function normalizeSettings(input) {
     notificationsEnabled: typeof s.notificationsEnabled === 'boolean' ? s.notificationsEnabled : DEFAULT_SETTINGS.notificationsEnabled,
     theme: s.theme === 'light' ? 'light' : 'dark',
     subjects: normalizeStringList(s.subjects, DEFAULT_SETTINGS.subjects),
+    topicsBySubject: normalizeTopicsBySubject(s.topicsBySubject),
     failureReasons: normalizeStringList(s.failureReasons, DEFAULT_SETTINGS.failureReasons)
   };
 }
@@ -201,7 +250,17 @@ export const api = {
       });
       return normalized;
     }
-    return normalizeSettings(data.value);
+    const normalized = normalizeSettings(data.value);
+    if (isExactLegacyDefaultSubjects(normalized.subjects)) {
+      normalized.subjects = [...DEFAULT_SETTINGS.subjects];
+      await supabase.from('settings').upsert({
+        user_id: user.id,
+        key: 'app',
+        value: normalized,
+        updated_at: new Date().toISOString()
+      });
+    }
+    return normalized;
   },
 
   async updateSettings(payload) {
@@ -277,11 +336,24 @@ export const api = {
       throw new Error('Please paste a screenshot or enter a question.');
     }
 
-    const subject = (payload.subject && payload.subject.trim()) || settings.subjects[0] || 'General';
+    const subject = (payload.subject && payload.subject.trim()) || settings.subjects[0] || 'Maths';
     const topic = (payload.topic && payload.topic.trim()) || '';
 
+    const settingsPatch = {};
+    let needsSettingsUpdate = false;
     if (!settings.subjects.some((s) => s.toLowerCase() === subject.toLowerCase())) {
-      await api.updateSettings({ subjects: [...settings.subjects, subject] });
+      settingsPatch.subjects = [...settings.subjects, subject];
+      needsSettingsUpdate = true;
+    }
+    if (topic) {
+      const { map: nextTopicsMap, changed } = addTopicToMap(settings.topicsBySubject, subject, topic);
+      if (changed) {
+        settingsPatch.topicsBySubject = nextTopicsMap;
+        needsSettingsUpdate = true;
+      }
+    }
+    if (needsSettingsUpdate) {
+      await api.updateSettings(settingsPatch);
     }
 
     const nowIso = new Date().toISOString();
@@ -346,6 +418,28 @@ export const api = {
       .select('*')
       .single();
     if (error) throw new Error(error.message);
+
+    // Save newly typed subject/topic so they appear in future dropdowns
+    if (data.subject || data.topic) {
+      const settings = await api.getSettings();
+      const patch = {};
+      let dirty = false;
+      if (data.subject && !settings.subjects.some((s) => s.toLowerCase() === data.subject.toLowerCase())) {
+        patch.subjects = [...settings.subjects, data.subject];
+        dirty = true;
+      }
+      if (data.subject && data.topic) {
+        const { map: nextTopicsMap, changed } = addTopicToMap(settings.topicsBySubject, data.subject, data.topic);
+        if (changed) {
+          patch.topicsBySubject = nextTopicsMap;
+          dirty = true;
+        }
+      }
+      if (dirty) {
+        await api.updateSettings(patch);
+      }
+    }
+
     const urlMap = await resolveSignedUrls(data.image_path ? [data.image_path] : []);
     return { attempt: mapSupabaseRow(data, data.image_path ? urlMap.get(data.image_path) || null : null) };
   },

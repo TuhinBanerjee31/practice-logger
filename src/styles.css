@@ -618,6 +618,119 @@ html[data-theme="light"] .ambient-glow {
   width: 170px;
 }
 
+.input-pill-select select {
+  border: none;
+  background: transparent;
+  outline: none;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+  padding-right: 4px;
+}
+
+.input-pill-select select option {
+  background: var(--bg-elevated);
+  color: var(--text);
+}
+
+/* Subject-wise Topic Combobox */
+.topic-combobox {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.topic-combobox-input-row {
+  display: inline-flex;
+  align-items: center;
+  width: 100%;
+  gap: 2px;
+}
+
+.topic-chevron-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  display: grid;
+  place-items: center;
+  padding: 2px;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+.topic-chevron-btn:hover {
+  color: var(--text);
+}
+
+.topic-combobox-field {
+  width: 100%;
+}
+
+.topic-combobox-field .topic-combobox-input-row {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0 8px 0 0;
+  transition: border-color 0.15s ease;
+}
+
+.topic-combobox-field .topic-combobox-input-row:focus-within {
+  border-color: var(--accent);
+}
+
+.topic-combobox-field input {
+  flex: 1;
+  border: none !important;
+  background: transparent !important;
+  padding: 9px 12px;
+  outline: none;
+}
+
+.topic-dropdown {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: -12px;
+  min-width: 220px;
+  max-height: 220px;
+  overflow-y: auto;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  padding: 5px;
+  box-shadow: var(--shadow-lg);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.topic-combobox-field .topic-dropdown {
+  left: 0;
+  right: 0;
+  min-width: 100%;
+  top: calc(100% + 4px);
+}
+
+.topic-option {
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.topic-option:hover,
+.topic-option.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
 .timer-config-pill {
   position: relative;
 }

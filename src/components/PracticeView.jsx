@@ -13,6 +13,7 @@ import {
   Upload
 } from 'lucide-react';
 import AttemptRow from './AttemptRow.jsx';
+import TopicCombobox from './TopicCombobox.jsx';
 import { formatCompactDuration } from '../lib/format.js';
 
 export default function PracticeView({
@@ -23,6 +24,7 @@ export default function PracticeView({
   onSubjectChange,
   topic,
   onTopicChange,
+  topicsForSubject = [],
   questionText,
   onQuestionTextChange,
   draftImageDataUrl,
@@ -119,25 +121,30 @@ export default function PracticeView({
       <div className="capture-card">
         <div className="capture-meta-bar">
           <div className="meta-inputs">
-            <div className="input-pill">
+            <div className="input-pill input-pill-select">
               <span className="pill-label">Subject</span>
-              <input
-                type="text"
-                list="subject-options"
+              <select
                 value={subject}
                 onChange={(e) => onSubjectChange(e.target.value)}
-                placeholder="General"
-                autoComplete="off"
-              />
+                aria-label="Subject"
+              >
+                {subjects.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+                {subject && !subjects.some((s) => s.toLowerCase() === subject.toLowerCase()) && (
+                  <option value={subject}>{subject}</option>
+                )}
+              </select>
             </div>
             <div className="input-pill input-pill-topic">
               <span className="pill-label">Topic</span>
-              <input
-                type="text"
+              <TopicCombobox
                 value={topic}
-                onChange={(e) => onTopicChange(e.target.value)}
-                placeholder="Optional (e.g. Calculus)"
-                autoComplete="off"
+                onChange={onTopicChange}
+                topics={topicsForSubject}
+                placeholder={topicsForSubject.length ? 'Pick or type topic' : 'e.g. Percentages'}
               />
             </div>
           </div>
@@ -380,11 +387,6 @@ export default function PracticeView({
         )}
       </div>
 
-      <datalist id="subject-options">
-        {subjects.map((s) => (
-          <option key={s} value={s} />
-        ))}
-      </datalist>
     </section>
   );
 }

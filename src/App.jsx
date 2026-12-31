@@ -239,7 +239,7 @@ export default function App() {
       const subj =
         (overridePayload ? overridePayload.subject : subject.trim()) ||
         settings.subjects[0] ||
-        'General';
+        'Maths';
       const top = overridePayload ? overridePayload.topic || '' : topic.trim();
 
       if (!qText && !imgData && !copyImgFrom) {
@@ -272,6 +272,16 @@ export default function App() {
         }
         if (!settings.subjects.some((s) => s.toLowerCase() === subj.toLowerCase())) {
           setSettings((prev) => ({ ...prev, subjects: [...prev.subjects, subj] }));
+        }
+        if (top) {
+          setSettings((prev) => {
+            const map = { ...(prev.topicsBySubject || {}) };
+            const key = Object.keys(map).find((k) => k.toLowerCase() === subj.toLowerCase()) || subj;
+            const list = map[key] ? [...map[key]] : [];
+            if (list.some((t) => t.toLowerCase() === top.toLowerCase())) return prev;
+            map[key] = [...list, top];
+            return { ...prev, topicsBySubject: map };
+          });
         }
         refreshData().catch(() => {});
       } catch (err) {
@@ -382,25 +392,36 @@ export default function App() {
     [activeAttempt, resetToIdle, refreshData, addToast]
   );
 
-  const handleSubmitAnswer = async (userAnswer) => {
-    if (!activeAttempt) return;
-    try {
-      await api.updateAttempt(activeAttempt.id, {
-        userAnswer,
-        timeSpentSeconds: timeSpentSeconds || activeAttempt.solveDurationSeconds,
-        outcome: 'answered',
-        status: 'pending_review',
-        answeredAt: new Date().toISOString()
-      });
-      playSuccessSound(settings.soundEnabled);
-      resetToIdle();
-      await refreshData();
-      addToast('Answer saved to Review Queue!', 'success', 'Grade now', () => setActiveTab('review'), 5500);
-    } catch (err) {
-      addToast(`Failed to save answer: ${err.message}`, 'error');
-      resetToIdle();
-    }
-  };
+  const handleSubmitAnswer = useCallback(
+    async (userAnswer, autoSubmitted = false) => {
+      if (!activeAttempt) return;
+      try {
+        await api.updateAttempt(activeAttempt.id, {
+          userAnswer,
+          timeSpentSeconds: timeSpentSeconds || activeAttempt.solveDurationSeconds,
+          outcome: 'answered',
+          status: 'pending_review',
+          answeredAt: new Date().toISOString()
+        });
+        playSuccessSound(settings.soundEnabled);
+        resetToIdle();
+        await refreshData();
+        addToast(
+          autoSubmitted
+            ? "Time's up — your typed answer was auto-submitted!"
+            : 'Answer saved to Review Queue!',
+          autoSubmitted ? 'warning' : 'success',
+          'Grade now',
+          () => setActiveTab('review'),
+          5500
+        );
+      } catch (err) {
+        addToast(`Failed to save answer: ${err.message}`, 'error');
+        resetToIdle();
+      }
+    },
+    [activeAttempt, timeSpentSeconds, settings.soundEnabled, resetToIdle, refreshData, addToast]
+  );
 
   const handleAnswerExpired = useCallback(() => {
     playWindowExpiredSound(settings.soundEnabled);
@@ -481,6 +502,18 @@ export default function App() {
   const handleDetailSave = async (id, payload) => {
     try {
       await api.updateAttempt(id, payload);
+      if (payload.subject && payload.topic) {
+        setSettings((prev) => {
+          const map = { ...(prev.topicsBySubject || {}) };
+          const key =
+            Object.keys(map).find((k) => k.toLowerCase() === payload.subject.toLowerCase()) ||
+            payload.subject;
+          const list = map[key] ? [...map[key]] : [];
+          if (list.some((t) => t.toLowerCase() === payload.topic.toLowerCase())) return prev;
+          map[key] = [...list, payload.topic];
+          return { ...prev, topicsBySubject: map };
+        });
+      }
       setDetailAttemptId(null);
       await refreshData();
       addToast('Changes saved.', 'success');
@@ -532,6 +565,49 @@ export default function App() {
       addToast(err.message, 'error');
     }
   };
+
+  const getTopicsForSubject = useCallback(
+    (subj) => {
+      const target = (subj || '').trim().toLowerCase();
+      if (!target) return [];
+      const seen = new Set();
+      const out = [];
+      const push = (t) => {
+        const clean = String(t || '').trim();
+        if (!clean) return;
+        const key = clean.toLowerCase();
+        if (seen.has(key)) return;
+        seen.add(key);
+        out.push(clean);
+      };
+
+      const map = settings.topicsBySubject || {};
+      for (const [k, list] of Object.entries(map)) {
+        if (k.toLowerCase() === target && Array.isArray(list)) {
+          list.forEach(push);
+        }
+      }
+      for (const a of attempts) {
+        if ((a.subject || '').trim().toLowerCase() === target && a.topic) {
+          push(a.topic);
+        }
+      }
+      return out.sort((a, b) => a.localeCompare(b));
+    },
+    [settings.topicsBySubject, attempts]
+  );
+
+  const handleSubjectChange = useCallback(
+    (nextSubj) => {
+      setSubject(nextSubj);
+      setTopic((prev) => {
+        if (!prev.trim()) return '';
+        const list = getTopicsForSubject(nextSubj);
+        return list.some((t) => t.toLowerCase() === prev.trim().toLowerCase()) ? prev : '';
+      });
+    },
+    [getTopicsForSubject]
+  );
 
   const recentAttempts = useMemo(
     () => attempts.filter((a) => a.status !== 'cancelled').slice(0, 4),
@@ -676,9 +752,10 @@ export default function App() {
             recentAttempts={recentAttempts}
             subjects={settings.subjects}
             subject={subject}
-            onSubjectChange={setSubject}
+            onSubjectChange={handleSubjectChange}
             topic={topic}
             onTopicChange={setTopic}
+            topicsForSubject={getTopicsForSubject(subject)}
             questionText={questionText}
             onQuestionTextChange={setQuestionText}
             draftImageDataUrl={draftImageDataUrl}
@@ -755,6 +832,7 @@ export default function App() {
         <DetailModal
           attempt={detailAttempt}
           subjects={settings.subjects}
+          getTopicsForSubject={getTopicsForSubject}
           defaultReasons={settings.failureReasons}
           onSave={handleDetailSave}
           onDelete={handleDetailDelete}

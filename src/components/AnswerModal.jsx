@@ -14,10 +14,15 @@ export default function AnswerModal({
   const durationMs = windowSec * 1000;
   const [remainingMs, setRemainingMs] = useState(durationMs);
   const [answer, setAnswer] = useState('');
+  const answerRef = useRef('');
   const endAtRef = useRef(Date.now() + durationMs);
   const lastTickRef = useRef(-1);
   const expiredRef = useRef(false);
   const inputRef = useRef(null);
+
+  useEffect(() => {
+    answerRef.current = answer;
+  }, [answer]);
 
   useEffect(() => {
     const focusTimer = setTimeout(() => inputRef.current?.focus(), 40);
@@ -41,11 +46,16 @@ export default function AnswerModal({
       if (rem <= 0) {
         expiredRef.current = true;
         clearInterval(id);
-        onExpired();
+        const typed = answerRef.current.trim();
+        if (typed) {
+          onSubmit(typed, true);
+        } else {
+          onExpired();
+        }
       }
     }, 50);
     return () => clearInterval(id);
-  }, [soundEnabled, onExpired]);
+  }, [soundEnabled, onExpired, onSubmit]);
 
   const secLeft = Math.ceil(remainingMs / 1000);
   const pct = durationMs > 0 ? (remainingMs / durationMs) * 100 : 0;
@@ -59,7 +69,7 @@ export default function AnswerModal({
       return;
     }
     expiredRef.current = true;
-    onSubmit(trimmed);
+    onSubmit(trimmed, false);
   };
 
   return (
@@ -85,7 +95,7 @@ export default function AnswerModal({
         </div>
 
         <p className="modal-desc">
-          Submit before the window closes — otherwise it switches to the reflection prompt.
+          Submit before time runs out — anything you've typed is auto-submitted at 0s (if left blank, it opens the reflection prompt).
         </p>
 
         {attempt.questionText && (

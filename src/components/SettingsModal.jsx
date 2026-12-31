@@ -19,6 +19,16 @@ export default function SettingsModal({
   const [soundEnabled, setSoundEnabled] = useState(settings.soundEnabled);
   const [notificationsEnabled, setNotificationsEnabled] = useState(settings.notificationsEnabled);
   const [subjects, setSubjects] = useState(() => [...settings.subjects]);
+  const [topicsBySubject, setTopicsBySubject] = useState(() => {
+    const src = settings.topicsBySubject || {};
+    const copy = {};
+    for (const [k, v] of Object.entries(src)) {
+      if (Array.isArray(v)) copy[k] = [...v];
+    }
+    return copy;
+  });
+  const [activeTopicSubject, setActiveTopicSubject] = useState(() => settings.subjects[0] || 'Maths');
+  const [newTopic, setNewTopic] = useState('');
   const [reasons, setReasons] = useState(() => [...settings.failureReasons]);
   const [newSubject, setNewSubject] = useState('');
   const [newReason, setNewReason] = useState('');
@@ -83,6 +93,38 @@ export default function SettingsModal({
     setNewReason('');
   };
 
+  const findTopicKey = (subj) =>
+    Object.keys(topicsBySubject).find((k) => k.toLowerCase() === (subj || '').toLowerCase()) || subj;
+
+  const currentSubjectTopics = (() => {
+    const key = findTopicKey(activeTopicSubject);
+    return topicsBySubject[key] || [];
+  })();
+
+  const addTopic = () => {
+    const val = newTopic.trim().slice(0, 80);
+    if (!val || !activeTopicSubject) return;
+    setTopicsBySubject((prev) => {
+      const key = Object.keys(prev).find((k) => k.toLowerCase() === activeTopicSubject.toLowerCase()) || activeTopicSubject;
+      const list = prev[key] ? [...prev[key]] : [];
+      if (list.some((t) => t.toLowerCase() === val.toLowerCase())) return prev;
+      return { ...prev, [key]: [...list, val] };
+    });
+    setNewTopic('');
+  };
+
+  const removeTopic = (idx) => {
+    setTopicsBySubject((prev) => {
+      const key = Object.keys(prev).find((k) => k.toLowerCase() === activeTopicSubject.toLowerCase());
+      if (!key) return prev;
+      const nextList = prev[key].filter((_, i) => i !== idx);
+      const next = { ...prev };
+      if (nextList.length > 0) next[key] = nextList;
+      else delete next[key];
+      return next;
+    });
+  };
+
   const handleSave = async () => {
     setSaving(true);
     try {
@@ -92,6 +134,7 @@ export default function SettingsModal({
         soundEnabled,
         notificationsEnabled,
         subjects,
+        topicsBySubject,
         failureReasons: reasons
       });
     } finally {
@@ -255,6 +298,56 @@ export default function SettingsModal({
               maxLength={48}
             />
             <button type="button" className="btn btn-surface btn-sm" onClick={addSubject}>
+              <Plus size={14} /> Add
+            </button>
+          </div>
+        </div>
+
+        <div className="settings-section">
+          <h3>Saved Topics (Per Subject)</h3>
+          <div className="preset-row" style={{ marginBottom: 10 }}>
+            {subjects.map((s) => (
+              <button
+                key={s}
+                type="button"
+                className={`preset-chip ${activeTopicSubject === s ? 'active' : ''}`}
+                onClick={() => setActiveTopicSubject(s)}
+              >
+                {s}
+              </button>
+            ))}
+          </div>
+          <div className="tag-editor">
+            {currentSubjectTopics.length === 0 ? (
+              <span className="muted small-text">
+                No saved topics for {activeTopicSubject} yet — they save automatically as you practice.
+              </span>
+            ) : (
+              currentSubjectTopics.map((t, idx) => (
+                <span key={t} className="editable-tag">
+                  {t}
+                  <button type="button" title="Remove" onClick={() => removeTopic(idx)}>
+                    ×
+                  </button>
+                </span>
+              ))
+            )}
+          </div>
+          <div className="inline-add-row">
+            <input
+              type="text"
+              value={newTopic}
+              onChange={(e) => setNewTopic(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  addTopic();
+                }
+              }}
+              placeholder={`Add topic under ${activeTopicSubject}…`}
+              maxLength={80}
+            />
+            <button type="button" className="btn btn-surface btn-sm" onClick={addTopic}>
               <Plus size={14} /> Add
             </button>
           </div>

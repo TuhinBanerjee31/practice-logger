@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { X, RotateCcw, Trash2 } from 'lucide-react';
 import { STATUS_LABELS, formatCompactDuration, formatRelativeTime, getAttemptImageUrl } from '../lib/format.js';
+import TopicCombobox from './TopicCombobox.jsx';
 
 export default function DetailModal({
   attempt,
   subjects,
+  getTopicsForSubject,
   defaultReasons,
   onSave,
   onDelete,
@@ -130,21 +132,29 @@ export default function DetailModal({
           <div className="settings-grid-2">
             <div className="field-group">
               <label>Subject</label>
-              <input
-                type="text"
-                list="detail-subject-options"
+              <select
                 value={subject}
                 onChange={(e) => setSubject(e.target.value)}
-              />
-              <datalist id="detail-subject-options">
+              >
                 {subjects.map((s) => (
-                  <option key={s} value={s} />
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
                 ))}
-              </datalist>
+                {subject && !subjects.some((s) => s.toLowerCase() === subject.toLowerCase()) && (
+                  <option value={subject}>{subject}</option>
+                )}
+              </select>
             </div>
             <div className="field-group">
               <label>Topic</label>
-              <input type="text" value={topic} onChange={(e) => setTopic(e.target.value)} />
+              <TopicCombobox
+                value={topic}
+                onChange={setTopic}
+                topics={getTopicsForSubject ? getTopicsForSubject(subject) : []}
+                placeholder="Select or type topic"
+                className="topic-combobox-field"
+              />
             </div>
           </div>
 
